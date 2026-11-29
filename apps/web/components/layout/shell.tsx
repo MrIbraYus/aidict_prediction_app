@@ -237,13 +237,14 @@ function Topbar({ info, onMenu }: { info: ShellInfo; onMenu: () => void }) {
 }
 
 /** Floating pill bottom navigation for phones. */
-function MobileNav({ onMore }: { onMore: () => void }) {
+function MobileNav({ admin, onMore }: { admin: boolean; onMore: () => void }) {
   const path = usePathname()
   const items = [
     { to: '/matches', label: 'Matches', icon: ListOrdered },
     { to: '/markets', label: 'Smart', icon: ListChecks },
     { to: '/', label: 'Home', icon: Zap },
-    { to: '/my-picks', label: 'My Picks', icon: Bookmark },
+    // Admins get Users here; My Picks stays in the More menu for them.
+    admin ? { to: '/admin/users', label: 'Users', icon: Users } : { to: '/my-picks', label: 'My Picks', icon: Bookmark },
   ]
   return (
     <nav className="fixed inset-x-3 bottom-3 z-40 pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Primary">
@@ -318,7 +319,7 @@ export function AppShell({ info, children }: { info: ShellInfo; children: ReactN
           {children}
         </main>
       </div>
-      <MobileNav onMore={() => setMenu(true)} />
+      <MobileNav admin={info.admin} onMore={() => setMenu(true)} />
       <MobileMenu info={info} open={menu} onClose={() => setMenu(false)} />
       <Toaster />
       <NotificationWatcher initial={info.unread} />

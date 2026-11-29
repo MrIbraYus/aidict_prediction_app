@@ -16,6 +16,7 @@ def probabilities(lh: float, la: float, k: float) -> dict[tuple[str, str], float
     joint = np.outer(nbinom.pmf(x, k, k / (k + lh)), nbinom.pmf(x, k, k / (k + la)))
     total = np.add.outer(x, x)
     out = {("corners-ou", f"over{l}"): float(joint[total > l].sum()) for l in LINES}
+    out.update({("corners-ou", f"under{l}"): float(joint[total < l].sum()) for l in LINES})
     out[("corners-1x2", "home")] = float(np.tril(joint, -1).sum())
     out[("corners-1x2", "draw")] = float(np.trace(joint))
     out[("corners-1x2", "away")] = float(np.triu(joint, 1).sum())
@@ -32,6 +33,7 @@ class CornerSpec:
 
 
 SPECS = [CornerSpec("corners-ou", f"over{l}", f"Over {l} corners", (lambda l: lambda h, a: float(h + a > l))(l)) for l in LINES] + [
+    CornerSpec("corners-ou", f"under{l}", f"Under {l} corners", (lambda l: lambda h, a: float(h + a < l))(l)) for l in LINES] + [
     CornerSpec("corners-1x2", "home", "Home more corners", lambda h, a: float(h > a), 0.04),
     CornerSpec("corners-1x2", "draw", "Equal corners", lambda h, a: float(h == a), 0.04),
     CornerSpec("corners-1x2", "away", "Away more corners", lambda h, a: float(h < a), 0.04),

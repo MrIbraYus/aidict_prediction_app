@@ -84,13 +84,16 @@ SPECS: list[OutcomeSpec] = [
     OutcomeSpec("1x2", "draw", "Draw", lambda m: one_x_two(m)[1], lambda gh, ga, s: float(gh == ga), binary_gate=0.04),
     OutcomeSpec("1x2", "away", "Away win", lambda m: one_x_two(m)[2], lambda gh, ga, s: float(gh < ga), binary_gate=0.04),
     *[OutcomeSpec("ou", f"over{l}", f"Over {l} goals", (lambda l: lambda m: over(m, l))(l), (lambda l: lambda gh, ga, s: float(gh + ga > l))(l)) for l in (1.5, 2.5, 3.5)],
+    *[OutcomeSpec("ou", f"under{l}", f"Under {l} goals", (lambda l: lambda m: 1.0 - over(m, l))(l), (lambda l: lambda gh, ga, s: float(gh + ga < l))(l)) for l in (1.5, 2.5, 3.5)],
     OutcomeSpec("btts", "yes", "Both teams to score", btts, lambda gh, ga, s: float(gh > 0 and ga > 0)),
+    OutcomeSpec("btts", "no", "Not both teams to score", lambda m: 1.0 - btts(m), lambda gh, ga, s: float(gh == 0 or ga == 0)),
     OutcomeSpec("dc", "1X", "Home or draw", lambda m: sum(one_x_two(m)[:2]), lambda gh, ga, s: float(gh >= ga)),
     OutcomeSpec("dc", "X2", "Draw or away", lambda m: sum(one_x_two(m)[1:]), lambda gh, ga, s: float(ga >= gh)),
     OutcomeSpec("dc", "12", "Home or away", lambda m: one_x_two(m)[0] + one_x_two(m)[2], lambda gh, ga, s: float(gh != ga)),
     OutcomeSpec("handicap", "home-1", "Home −1 (wins by 2+)", lambda m: handicap_3way(m, -1)[0], lambda gh, ga, s: float(gh - ga >= 2)),
     OutcomeSpec("handicap", "away+1", "Away +1 (away wins or draws)", lambda m: handicap_3way(m, -1)[2], lambda gh, ga, s: float(gh - ga < 1)),
     OutcomeSpec("asian-handicap", "home0", "Home AH 0 (draw no bet; pushes excluded)", _dnb_prob, lambda gh, ga, s: None if gh == ga else float(gh > ga)),
+    OutcomeSpec("asian-handicap", "away0", "Away AH 0 (draw no bet; pushes excluded)", lambda m: 1.0 - _dnb_prob(m), lambda gh, ga, s: None if gh == ga else float(ga > gh)),
     OutcomeSpec("asian-handicap", "home-0.25", "Home AH −0.25 (full win)", lambda m: asian(m, -0.25)["full_win"], lambda gh, ga, s: float(gh > ga)),
     OutcomeSpec("home-or-over25", "yes", "Home or Over 2.5", lambda m: combined(m, "H", "over"), lambda gh, ga, s: float(gh > ga or gh + ga > 2.5)),
     OutcomeSpec("home-or-under25", "yes", "Home or Under 2.5", lambda m: combined(m, "H", "under"), lambda gh, ga, s: float(gh > ga or gh + ga < 2.5)),
@@ -209,7 +212,7 @@ def _assess(pv: np.ndarray, yv: np.ndarray, sv: np.ndarray, base: np.ndarray, ma
         c_ece = ece(cal[cm], yv[cm])
         calibrated = {"n": int(cm.sum()), "log_loss": binary_log_loss(cal[cm], yv[cm]), "raw_log_loss_same_rows": binary_log_loss(np.clip(pv[cm], 1e-6, 1 - 1e-6), yv[cm]),
                       "base_log_loss": float(_bin_ll(base[cm], yv[cm]).mean()), "ece": c_ece, "raw_ece_same_rows": ece(pv[cm], yv[cm]), "ci": c_ci,
-                      "gate": _gate(int(cm.sum()), c_ci, c_ece, max_ece)}
+                      "gate": _gate(int(cm.sum()), c_ci, c_ece, max_ece), "_oof": (cal[cm], yv[cm])}
     return raw, calibrated
 
 

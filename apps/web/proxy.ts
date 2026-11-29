@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from './lib/supabase/env'
 
+const SEEN = 'aidict-seen'
 const PUBLIC = ['/login', '/signup', '/forgot', '/reset-password', '/auth/callback', '/setup', '/responsible', '/about']
 
 /** Refreshes the Supabase session on every request and keeps private pages behind sign-in. */
@@ -44,6 +45,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(to)
   }
   if (data.user && (path === '/login' || path === '/signup')) return NextResponse.redirect(new URL('/', request.url))
+  // "Last seen" for the owner's Users page: at most one write every 2 minutes per browser (a short-lived marker cookie).
+  if (data.user && !request.cookies.has(SEEN)) {
+    const { error } = await supabase.rpc('touch_last_seen')
+    if (!error) response.cookies.set(SEEN, '1', { path: '/', maxAge: 120, httpOnly: true, sameSite: 'lax', secure: request.nextUrl.protocol === 'https:' })
+  }
   return response
 }
 

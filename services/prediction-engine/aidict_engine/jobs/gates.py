@@ -40,7 +40,7 @@ def evaluate_competition(code: str, log=print):
     return {"df": df, "bt": bt, "stats": stats, "summary": summarize(bt), "current": current, "previous": previous, "calib": calib}
 
 
-def write(repo: Repo, code: str, res: dict, log=print) -> dict:
+def write(repo: Repo, code: str, res: dict, log=print, track: list | None = None) -> dict:
     comp_id = repo.competition_id(code)
     mv = repo.one("select id from model_versions where model_id = 'football-dc' and status = 'active'")
     run_id = repo.one("""insert into backtest_runs (model_version_id, config, split, metrics, finished_at) values (%s, %s, %s, %s, now()) returning id""",
@@ -74,6 +74,8 @@ def write(repo: Repo, code: str, res: dict, log=print) -> dict:
         else:
             status, reason = "validating", _reason(cal["gate"] if cal else None, cal["n"] if cal else 0) + (" · needs a second consecutive pass" if passed else "")
         counts["active" if status == "active" else "validating"] += 1
+        if track is not None and status == "active" and cal and "_oof" in cal:
+            track.append(cal["_oof"])
         g = cal or {}
         repo.run("""insert into outcome_gates (market_id, outcome_key, competition_id, status, reason, n, log_loss, base_log_loss, ece, ci_high, passes_in_row, fails_in_row, label, evaluated_at)
                     values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
@@ -104,6 +106,27 @@ def write(repo: Repo, code: str, res: dict, log=print) -> dict:
     return counts
 
 
+BANDS = [(0.65, 0.70), (0.70, 0.75), (0.75, 0.80), (0.80, 0.85), (0.85, 1.0)]
+
+
+def write_track_record(repo: Repo, track: list) -> None:
+    """Public accuracy record: for every live (gate-passing) outcome, out-of-sample calibrated predictions grouped into
+    probability bands, with how often they actually happened. Only predicted-vs-observed numbers, no method details."""
+    import numpy as np
+    p = np.concatenate([t[0] for t in track])
+    y = np.concatenate([t[1] for t in track])
+    bands = []
+    for lo, hi in BANDS:
+        m = (p >= lo) & (p < hi)
+        if m.sum() >= 50:
+            bands.append({"lo": lo, "hi": hi, "n": int(m.sum()), "predicted": round(float(p[m].mean()), 4), "observed": round(float(y[m].mean()), 4)})
+    record = {"bands": bands, "n": int(((p >= 0.65)).sum()), "seasons": "2020-21 to 2025-26", "leagues": len(BACKTEST_LEAGUES),
+              "generated_at": datetime.now(timezone.utc).isoformat()}
+    repo.run("""insert into app_settings (key, value, updated_at) values ('track_record', %s, now())
+                on conflict (key) do update set value = excluded.value, updated_at = now()""", (json.dumps(record),))
+    print("track record: " + ", ".join(f"{b['lo']:.0%}-{b['hi']:.0%}: said {b['predicted']:.1%}, happened {b['observed']:.1%} (n={b['n']:,})" for b in bands))
+
+
 def mark_unmodelled(repo: Repo, log=print) -> None:
     """Honest statuses for markets/competitions that have no backtested model."""
     comps = repo.all("select id, code from competitions where is_active")
@@ -126,7 +149,7 @@ def mark_unmodelled(repo: Repo, log=print) -> None:
             repo.run("insert into market_competition_status (market_id, competition_id, status, reason, evaluated_at) values (%s, %s, %s, %s, now())", (d["id"], c["id"], st, why))
 
 
-MODEL_VERSION = "1.1.0"  # 1.1.0: goals blended with shots-on-target ratings (w = 0.5) + corners markets; 1.0.1: T-7d/T-24h/T-2h schedule
+MODEL_VERSION = "1.2.0"  # 1.2.0: both sides of O/U, BTTS, DNB and corner lines + picks need p >= 0.65; 1.1.0: shots blend + corners; 1.0.1: T-7d/T-24h/T-2h
 
 
 def ensure_model(repo: Repo) -> None:
@@ -148,14 +171,18 @@ def main(argv=None):
     repo = Repo(connect())
     with repo.tx():
         ensure_model(repo)
+    track: list = []
     for code in args.competitions:
         print(f"Backtesting {code} …")
         res = evaluate_competition(code)
         if not res:
             continue
         with repo.tx():
-            counts = write(repo, code, res)
+            counts = write(repo, code, res, track=track)
         print(f"✓ {code}: {counts['active']} outcomes published, {counts['validating']} validating · 1X2 log loss {res['summary']['x12']['Dixon–Coles']['log_loss']:.3f}")
+    if set(args.competitions) >= set(BACKTEST_LEAGUES) and track:
+        with repo.tx():
+            write_track_record(repo, track)
     with repo.tx():
         mark_unmodelled(repo)
         repo.job_finished("retrain_and_backtest", "success")

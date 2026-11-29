@@ -10,7 +10,7 @@ from typing import Callable
 
 import numpy as np
 
-RULES = {"min_probability": 0.6, "min_reliability": 0.62, "min_lift": 0.03, "max_base_rate": 0.85, "max_correlation": 0.5, "max_picks": 5, "min_picks": 4}
+RULES = {"min_probability": 0.65, "min_reliability": 0.62, "min_lift": 0.03, "max_base_rate": 0.85, "max_correlation": 0.5, "max_picks": 5, "min_picks": 4}
 
 
 @dataclass

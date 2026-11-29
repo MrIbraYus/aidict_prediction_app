@@ -155,5 +155,38 @@ await asUser({ sub: bob, role: 'authenticated', app_metadata: { role: 'admin' } 
   ok((await db.query(`select count(*)::int n from user_access`)).rows[0].n === 3, 'admin sees every account access row')
 })
 
+console.log('\nMy Picks')
+await db.exec(`update fixtures set kickoff_at = now() + interval '2 days', status = 'SCHEDULED'`)
+await asUser({ sub: alice, role: 'authenticated' }, async () => {
+  await db.exec(`insert into user_picks (fixture_id, market_id, outcome_key, label, probability) select id, 'ou', 'under2.5', 'Under 2.5 goals', 0.66 from fixtures`)
+  ok((await db.query(`select count(*)::int n from user_picks`)).rows[0].n === 1, 'member adds a pick before kick-off')
+  await db.exec(`update user_picks set outcome_key = 'over2.5', label = 'Over 2.5 goals'`)
+  ok((await db.query(`select outcome_key from user_picks`)).rows[0].outcome_key === 'over2.5', 'member changes the pick before kick-off')
+  await expectError(`insert into user_picks (fixture_id, market_id, outcome_key, label) select id, 'ou', 'under3.5', 'x' from fixtures`, /duplicate key|user_picks_user_id_fixture_id_market_id_key/, 'one selection per market per match')
+})
+await asUser({ sub: bob, role: 'authenticated' }, async () => {
+  ok((await db.query(`select count(*)::int n from user_picks`)).rows[0].n === 0, "member cannot see someone else's picks")
+})
+await db.exec(`update fixtures set kickoff_at = now() - interval '3 hours', status = 'FT'`)
+await asUser({ sub: alice, role: 'authenticated' }, async () => {
+  const r = await db.query(`update user_picks set outcome_key = 'under2.5'`)
+  ok(r.affectedRows === 0, 'picks cannot be changed after kick-off')
+  await expectError(`insert into user_picks (fixture_id, market_id, outcome_key, label) select id, 'btts', 'yes', 'x' from fixtures`, /row-level security/, 'picks cannot be added after kick-off')
+  await db.exec(`delete from user_picks`)
+  ok((await db.query(`select count(*)::int n from user_picks`)).rows[0].n === 0, 'member removes a pick any time')
+})
+
+console.log('\nLast seen')
+await db.exec(`update user_profiles set last_seen_at = null`)
+await asUser({ sub: alice, role: 'authenticated' }, async () => {
+  await db.exec(`select touch_last_seen()`)
+  await expectError(`update user_profiles set last_seen_at = now() - interval '1 day'`, /permission denied/, 'member cannot write last seen directly')
+})
+const seen = (await db.query(`select user_id, last_seen_at from user_profiles where last_seen_at is not null`)).rows
+ok(seen.length === 1 && seen[0].user_id === alice, "touch_last_seen() records only the caller's own visit")
+await db.exec(`set role anon`)
+await expectError(`select touch_last_seen()`, /permission denied/, 'signed-out visitors cannot call touch_last_seen()')
+await db.exec(`reset role`)
+
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)
