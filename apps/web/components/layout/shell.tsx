@@ -322,7 +322,7 @@ export function AppShell({ info, children }: { info: ShellInfo; children: ReactN
       <MobileNav admin={info.admin} onMore={() => setMenu(true)} />
       <MobileMenu info={info} open={menu} onClose={() => setMenu(false)} />
       <Toaster />
-      <NotificationWatcher initial={info.unread} />
+      <NotificationWatcher initial={info.unread} admin={info.admin} />
     </div>
   )
 }
