@@ -8,6 +8,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { Badge, Card, CardHeader, EmptyState, Kpi, PageHeader, Table, Td, Th } from '@/components/ui/primitives'
 import { UserControls } from '@/components/user-controls'
 import { Pager } from '@/components/ui/pager'
+import { UserFilters } from '@/components/user-filters'
 import { AccessControl } from '@/components/access-control'
 import { accessFrom, expiringSoon, timeLeft, type AccessPlan } from '@/lib/access'
 
@@ -78,29 +79,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       </div>
       <Card>
         <CardHeader title="Accounts" eyebrow={users.length === all.length ? `${all.length} accounts` : `${users.length} of ${all.length} match`} />
-        <form className="flex flex-wrap gap-2 px-5 pt-3" action="/admin/users">
-          <input name="q" defaultValue={sp.q} placeholder="Search name or email" aria-label="Search accounts" className="h-9 w-full max-w-xs rounded-xl border border-line bg-surface-2 px-3 text-[16px] sm:text-[13px]" />
-          <select name="s" defaultValue={sp.s ?? ''} aria-label="Status" className="h-9 rounded-xl border border-line bg-surface-2 px-2 text-[13px]">
-            <option value="">All statuses</option>
-            <option value="active">Active</option>
-            <option value="deactivated">Deactivated</option>
-            <option value="unconfirmed">Unconfirmed</option>
-          </select>
-          <select name="a" defaultValue={sp.a ?? ''} aria-label="Access" className="h-9 rounded-xl border border-line bg-surface-2 px-2 text-[13px]">
-            <option value="">All access</option>
-            <option value="trial">Free trial</option>
-            <option value="expiring">Ending within 3 days</option>
-            <option value="expired">Access ended</option>
-            <option value="unlimited">Unlimited</option>
-          </select>
-          <select name="o" defaultValue={sp.o ?? ''} aria-label="Activity" className="h-9 rounded-xl border border-line bg-surface-2 px-2 text-[13px]">
-            <option value="">Any activity</option>
-            <option value="online">Online now</option>
-            <option value="today">Active in the last 24 h</option>
-            <option value="idle">Not seen for 7+ days</option>
-          </select>
-          <button className="h-9 rounded-xl border border-line px-3 text-[13px] font-semibold hover:bg-surface-2">Filter</button>
-        </form>
+        <UserFilters current={{ q: sp.q ?? '', s: sp.s ?? '', a: sp.a ?? '', o: sp.o ?? '' }} />
         {error ? (
           <EmptyState title="Could not load accounts" body="The account service did not respond. Refresh the page to try again." />
         ) : users.length === 0 ? (
