@@ -188,5 +188,33 @@ await db.exec(`set role anon`)
 await expectError(`select touch_last_seen()`, /permission denied/, 'signed-out visitors cannot call touch_last_seen()')
 await db.exec(`reset role`)
 
+console.log('\nWeb push')
+await db.exec(`insert into notifications (user_id, category, title, body) values ('${bob}', 'system', 'Push test', 'x')`)
+ok((await db.query(`select push_status from notifications where title = 'Push test'`)).rows[0].push_status === 'pending', 'new notifications start as pending push')
+await asUser({ sub: bob, role: 'authenticated' }, async () => {
+  await expectError(`select * from claim_push_batch(10)`, /permission denied/, 'members cannot claim the push queue')
+  await expectError(`update notifications set push_status = 'sent'`, /permission denied/, 'members cannot change push status')
+})
+await db.exec(`set role service_role`)
+const claimed = (await db.query(`select * from claim_push_batch(10)`)).rows
+const again = (await db.query(`select * from claim_push_batch(10)`)).rows
+await db.exec(`reset role`)
+ok(claimed.some((r) => r.title === 'Push test') && again.length === 0, 'the server claims each notification once')
+await db.exec(`insert into push_subscriptions (user_id, platform, endpoint, keys) values ('${bob}', 'web', 'https://fcm.googleapis.com/x', '{}')`)
+await expectError(`insert into push_subscriptions (user_id, platform, endpoint, keys) values ('${carol}', 'web', 'https://fcm.googleapis.com/x', '{}')`, /duplicate key/, 'one subscription row per browser endpoint')
+
+console.log('\nSign-up guard')
+await db.exec(`insert into signup_origins (user_id, device_hash, network_hash) values ('${alice}', 'dev-a', 'net-1')`)
+await asUser({ sub: alice, role: 'authenticated' }, async () => {
+  await expectError(`select * from signup_origins`, /permission denied/, 'members cannot read sign-up records')
+})
+await asUser({ sub: bob, role: 'authenticated', app_metadata: { role: 'admin' } }, async () => {
+  await expectError(`select * from signup_origins`, /permission denied/, 'admins read sign-up records only through the server')
+})
+const limits = (await db.query(`select value from app_settings where key = 'signup_limits'`)).rows[0]?.value
+ok(limits?.one_per_device === true && limits?.per_network_24h === 2, 'default limits: one account per device, 2 per network per day')
+await db.exec(`delete from auth.users where id = '${alice}'`).catch(() => {})
+ok((await db.query(`select count(*)::int n from signup_origins where user_id = '${alice}'`)).rows[0].n === 0, "deleting an account frees its device")
+
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

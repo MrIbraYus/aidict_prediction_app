@@ -1,9 +1,12 @@
 'use server'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
+import { dispatchPendingPush } from './push'
 import { z } from 'zod'
 import { isUsernameLogin, loginEmail, USERNAME_RE } from './identity'
 import { createClient, createServiceClient } from './supabase/server'
+import { checkOrigin, currentOrigin, recordOrigin } from './signup-guard'
 
 export type FormState = { error?: string; message?: string; unconfirmed?: boolean; email?: string } | undefined
 
@@ -54,7 +57,8 @@ export async function resendConfirmation(_: FormState, form: FormData): Promise<
 /**
  * Sign-up. Every account is created already confirmed (no confirmation email: Supabase's built-in mailer only delivers to
  * the project's team, so real users never received the link). The very first account becomes the owner (admin); after that
- * sign-up follows app_settings.signup.open. On success the person is sent to the sign-in page with a success message.
+ * sign-up follows app_settings.signup.open. One account per phone or computer and a daily limit per network
+ * (app_settings.signup_limits, set in Admin) stop repeat accounts. On success the person goes to sign-in with a success message.
  * Everything runs server-side with the service key, which never reaches the browser.
  */
 export async function signUp(_: FormState, form: FormData): Promise<FormState> {
@@ -66,6 +70,8 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
   if (form.get('ack') !== 'on') return { error: 'Please tick the box to confirm you have read the responsible-use note.' }
   const email = loginEmail(parsed.data.id)
   const { password } = parsed.data
+  const origin = await currentOrigin()
+  if ('error' in origin) return { error: origin.error }
   const admin = createServiceClient()
   const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 })
   if (listErr) return { error: 'Sign-up is unavailable right now. Please try again in a few minutes.' }
@@ -73,6 +79,8 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
   if (!bootstrap) {
     const { data: s } = await admin.from('app_settings').select('value').eq('key', 'signup').maybeSingle()
     if (!(s?.value as { open?: boolean } | null)?.open) return { error: 'New sign-ups are paused at the moment. Please try again later.' }
+    const blocked = await checkOrigin(admin, origin)
+    if (blocked) return { error: blocked }
   }
   const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: bootstrap ? { role: 'admin', owner: true } : {} })
   if (error || !data.user) {
@@ -84,6 +92,8 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
     return { error: 'The account could not be created. Please try again.' }
   }
   const id = data.user.id
+  await recordOrigin(admin, id, origin)
+  after(() => dispatchPendingPush(1)) // the sign-up trigger just notified the admins
   if (bootstrap) await admin.from('audit_logs').insert({ actor: id, action: 'bootstrap_owner', entity: 'user', entity_id: id })
   // Upserts also cover the rare case where the sign-up trigger could not run.
   await admin.from('user_profiles').upsert({ user_id: id, display_name: email.split('@')[0], role: bootstrap ? 'admin' : 'user' })

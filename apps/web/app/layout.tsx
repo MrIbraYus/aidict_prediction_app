@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Barlow_Semi_Condensed, Manrope } from 'next/font/google'
 import './globals.css'
 import { ThemeSync } from '@/components/layout/theme-toggle'
+import { RegisterServiceWorker } from '@/components/pwa/register-sw'
 
 const manrope = Manrope({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-manrope', display: 'swap' })
 const barlow = Barlow_Semi_Condensed({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-barlow', display: 'swap' })
@@ -9,7 +10,15 @@ const barlow = Barlow_Semi_Condensed({ subsets: ['latin'], weight: ['500', '600'
 export const metadata: Metadata = {
   title: { default: 'AIDICT', template: '%s · AIDICT' },
   description: 'Football intelligence: calibrated probabilities, transparent methodology and an immutable prediction record.',
-  icons: { icon: '/brand/aidict-icon.png' },
+  applicationName: 'Aidict',
+  icons: {
+    icon: [{ url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { url: '/brand/aidict-icon.png' }],
+    apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }], // square, opaque: iOS rounds the corners itself
+  },
+  // Home Screen app on iPhone: opens full screen (needed for push on iOS 16.4+); the top bar pads itself below the status bar.
+  appleWebApp: { capable: true, title: 'Aidict', statusBarStyle: 'black-translucent' },
+  formatDetection: { telephone: false },
+  other: { 'apple-mobile-web-app-capable': 'yes' }, // older iOS versions still read this name
   robots: { index: false, follow: false },
 }
 
@@ -38,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <ThemeSync />
+        <RegisterServiceWorker />
         {children}
       </body>
     </html>

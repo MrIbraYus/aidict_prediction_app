@@ -105,3 +105,17 @@ export async function unreadSummary(): Promise<{ count: number; latest: { id: nu
   const { data, count } = await sb.from('notifications').select('id,title,category', { count: 'exact' }).is('read_at', null).order('created_at', { ascending: false }).limit(1)
   return { count: count ?? 0, latest: data?.[0] ?? null }
 }
+
+/** Admin: sign-up guard (one account per device; new accounts allowed per network in 24 hours). */
+export async function setSignupLimits(limits: { one_per_device: boolean; per_network_24h: number }): Promise<{ ok: boolean; error?: string }> {
+  const user = await getUser()
+  if (!isAdmin(user)) return { ok: false, error: 'Admins only' }
+  const v = z.object({ one_per_device: z.boolean(), per_network_24h: z.number().int().min(1, 'Use a number from 1 to 20').max(20, 'Use a number from 1 to 20') }).safeParse(limits)
+  if (!v.success) return { ok: false, error: v.error.issues[0].message }
+  const sb = await createClient()
+  const { error, count } = await sb.from('app_settings').update({ value: v.data, updated_at: new Date().toISOString(), updated_by: user!.id }, { count: 'exact' }).eq('key', 'signup_limits')
+  if (error || !count) return { ok: false, error: 'The setting could not be saved. Refresh the page and try again.' }
+  await createServiceClient().from('audit_logs').insert({ actor: user!.id, action: 'update', entity: 'signup_limits', entity_id: 'signup_limits', diff: v.data })
+  revalidatePath('/admin')
+  return { ok: true }
+}

@@ -6,7 +6,7 @@ import { getAdminOverview, getGates } from '@/lib/data'
 import { relTime } from '@/lib/format'
 import { getUser, isAdmin } from '@/lib/supabase/server'
 import { Badge, Card, CardHeader, EmptyState, Kpi, Notice, PageHeader, Table, Td, Th } from '@/components/ui/primitives'
-import { FlagSwitch, SignupSwitch } from '@/components/admin-controls'
+import { FlagSwitch, SignupLimitsControl, SignupSwitch } from '@/components/admin-controls'
 
 export const metadata: Metadata = { title: 'Admin' }
 export const dynamic = 'force-dynamic'
@@ -16,6 +16,8 @@ export default async function AdminPage() {
   if (!isAdmin(user)) notFound()
   const [o, gates] = await Promise.all([getAdminOverview(), getGates()])
   const signup = (o.settings.find((s: { key: string }) => s.key === 'signup')?.value as { open?: boolean } | undefined)?.open ?? false
+  const limitsRaw = (o.settings.find((s: { key: string }) => s.key === 'signup_limits')?.value ?? {}) as { one_per_device?: boolean; per_network_24h?: number }
+  const limits = { one_per_device: limitsRaw.one_per_device ?? true, per_network_24h: limitsRaw.per_network_24h ?? 2 }
   const selection = o.settings.find((s: { key: string }) => s.key === 'selection')?.value as Record<string, number> | undefined
   return (
     <>
@@ -51,6 +53,9 @@ export default async function AdminPage() {
                 <div className="text-[12px] text-fg-3">When on, anyone can create a free member account. New accounts are always members, never admins.</div>
               </div>
               <SignupSwitch open={signup} />
+            </div>
+            <div className="border-t border-line pt-4">
+              <SignupLimitsControl initial={limits} />
             </div>
             <Notice tone="neutral" title="Password and email settings live in Supabase">
               Supabase → Authentication → Providers / Email for confirmation emails, password rules and leaked-password protection.

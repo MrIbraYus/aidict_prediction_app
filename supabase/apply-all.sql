@@ -1019,6 +1019,61 @@ end $$;
 revoke all on function public.touch_last_seen() from public, anon;
 grant execute on function public.touch_last_seen() to authenticated;
 
+-- ===== supabase/migrations/20261129000015_signup_guard.sql =====
+-- AIDICT · 0015 · Sign-up guard
+-- Where each account was created, so one phone or computer can only create one account and one network can only
+-- create a few per day. Only keyed hashes are kept (never the raw device ID or network address). Server-only:
+-- RLS is on with no policies, so only the service key reads or writes it. Deleting an account frees its device.
+
+create table public.signup_origins (
+  user_id       uuid primary key references auth.users(id) on delete cascade,
+  device_hash   text not null,
+  network_hash  text,               -- null when the network address could not be read reliably
+  created_at    timestamptz not null default now()
+);
+create index signup_origins_device_idx on public.signup_origins (device_hash);
+create index signup_origins_network_idx on public.signup_origins (network_hash, created_at desc);
+
+alter table public.signup_origins enable row level security;
+revoke all on public.signup_origins from public, anon, authenticated;
+
+-- Owner-adjustable limits (Admin → Access). per_network_24h: new accounts allowed per network per 24 hours.
+insert into public.app_settings (key, value) values ('signup_limits', '{"one_per_device": true, "per_network_24h": 2}')
+on conflict (key) do nothing;
+
+-- ===== supabase/migrations/20261129000016_web_push.sql =====
+-- AIDICT · 0016 · Web push delivery
+-- Every in-app notification is also sent as a phone/desktop push to the member's subscribed devices. A notification
+-- starts 'pending'; the server's dispatcher claims a batch (claim_push_batch, service role only, safe to run twice at
+-- once), sends it with web-push and records the outcome. Notifications older than a day are never pushed late.
+
+alter table public.notifications add column if not exists push_status text
+  check (push_status in ('pending', 'sending', 'sent', 'none', 'muted', 'failed', 'skipped', 'expired'));
+update public.notifications set push_status = 'skipped' where push_status is null;  -- never push old news
+alter table public.notifications alter column push_status set default 'pending';
+create index if not exists notifications_push_pending_idx on public.notifications (id) where push_status = 'pending';
+
+-- One row per browser: when someone else signs in on the same phone, the subscription moves to them.
+delete from public.push_subscriptions a using public.push_subscriptions b
+  where a.endpoint is not null and a.endpoint = b.endpoint and a.id < b.id;
+create unique index if not exists push_subscriptions_endpoint_key on public.push_subscriptions (endpoint); -- nulls (app tokens) stay distinct
+
+create or replace function public.claim_push_batch(p_limit int default 200)
+returns table (id bigint, user_id uuid, category text, title text, body text, fixture_id bigint, created_at timestamptz)
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.notifications x set push_status = 'expired' where x.push_status = 'pending' and x.created_at < now() - interval '1 day';
+  return query
+  update public.notifications n set push_status = 'sending'
+  where n.id in (
+    select p.id from public.notifications p where p.push_status = 'pending' order by p.id limit greatest(1, least(p_limit, 500))
+    for update skip locked
+  )
+  returning n.id, n.user_id, n.category::text, n.title, n.body, n.fixture_id, n.created_at;
+end $$;
+revoke all on function public.claim_push_batch(int) from public, anon, authenticated;
+grant execute on function public.claim_push_batch(int) to service_role;
+
 -- ===== supabase/seed/0001_reference.sql =====
 -- AIDICT · reference seed. Contains NO sample predictions, results or performance data.
 

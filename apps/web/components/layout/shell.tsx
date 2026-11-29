@@ -201,7 +201,7 @@ function Topbar({ info, onMenu }: { info: ShellInfo; onMenu: () => void }) {
   const path = usePathname()
   useEffect(() => setSearch(false), [path])
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)] border-line bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] backdrop-blur-xl">
       <div className="flex h-[64px] items-center gap-3 px-4 lg:h-[68px] lg:px-7">
         <Link href="/" className="lg:hidden" aria-label="AIDICT home">
           <Wordmark height={26} />

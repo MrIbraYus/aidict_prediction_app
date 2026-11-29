@@ -53,3 +53,16 @@ jobs:
         run: python -m aidict_engine.jobs.predict
       - if: contains(steps.pick.outputs.jobs, 'settle')
         run: python -m aidict_engine.jobs.settle
+      # Phone notifications for anything the jobs above created (e.g. settled picks). Needs two repository secrets:
+      # APP_URL (e.g. https://your-app.vercel.app) and PUSH_DISPATCH_SECRET (same value as on Vercel). Skipped if unset.
+      - name: Send phone notifications
+        if: always()
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          PUSH_DISPATCH_SECRET: ${{ secrets.PUSH_DISPATCH_SECRET }}
+        run: |
+          if [ -n "$APP_URL" ] && [ -n "$PUSH_DISPATCH_SECRET" ]; then
+            curl -fsS -m 60 -X POST -H "Authorization: Bearer $PUSH_DISPATCH_SECRET" "$APP_URL/api/push/dispatch" || echo "push dispatch failed (non-fatal)"
+          else
+            echo "APP_URL / PUSH_DISPATCH_SECRET not set: skipping phone notifications"
+          fi

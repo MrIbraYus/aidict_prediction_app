@@ -25,7 +25,7 @@ function PitchArt() {
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
+    <div className="grid min-h-dvh pt-[env(safe-area-inset-top)] lg:grid-cols-[1.1fr_1fr] lg:pt-0">
       <aside className="relative hidden overflow-hidden border-r border-line bg-[#0c0a0a] lg:flex lg:flex-col lg:justify-between lg:p-12">
         <PitchArt />
         {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -1,4 +1,6 @@
 import 'server-only'
+import { after } from 'next/server'
+import { dispatchPendingPush } from './push'
 import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createClient, createServiceClient, getUser, isAdmin } from './supabase/server'
@@ -422,6 +424,7 @@ export async function getMyAccess(): Promise<Access> {
   if (!v.admin && a.active && a.msLeft != null && a.msLeft < 86_400_000 && data && !(data as Row).reminded_at) {
     const db = createServiceClient()
     const { count } = await db.from('user_access').update({ reminded_at: new Date().toISOString() }, { count: 'exact' }).eq('user_id', v.user.id).is('reminded_at', null)
+    if (count) after(() => dispatchPendingPush(1))
     if (count) await db.from('notifications').insert({ user_id: v.user.id, category: 'system', title: 'Your access ends soon', body: `Your ${a.plan === 'trial' ? 'free trial' : 'access'} ends in less than a day. Contact the AIDICT owner to continue.` })
   }
   return a

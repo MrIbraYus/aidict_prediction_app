@@ -5,6 +5,7 @@ import { getNotifications } from '@/lib/data'
 import { markAllRead } from '@/lib/actions'
 import { cx, relTime } from '@/lib/format'
 import { Badge, Button, Card, EmptyState, PageHeader } from '@/components/ui/primitives'
+import { PushSettings } from '@/components/pwa/push-settings'
 
 export const metadata: Metadata = { title: 'Notifications' }
 export const dynamic = 'force-dynamic'
@@ -30,6 +31,9 @@ export default async function NotificationsPage() {
           )
         }
       />
+      <div className="mb-4">
+        <PushSettings />
+      </div>
       <Card>
         {list.length === 0 ? (
           <EmptyState icon={<Bell className="size-6" />} title="No notifications yet" body="Save a match to get kick-off and result alerts. New-prediction alerts arrive when snapshots publish." />

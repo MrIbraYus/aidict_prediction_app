@@ -80,3 +80,23 @@ Built with **expo-notifications** (local and push via the Expo Push Service / FC
 - **De-duplication:** the same `dedupe_key` is used as the notification `identifier`, so a repeat replaces instead of stacking. Related alerts use `threadIdentifier` and group summaries per match.
 - **Permission:** `POST_NOTIFICATIONS` (Android 13+) is requested in context, after the user saves a first match or enables alerts, never on first launch.
 - Respects Do Not Disturb and channel importance. No full-screen intents, no exact alarms beyond kick-off reminders.
+
+## 8. Web Push (built 2026-11-29, migration 0016)
+
+How it works:
+- **Install.** `app/manifest.ts` is served as `/manifest.webmanifest` with `display: standalone`, `start_url` and `scope` set to `/`, name "Aidict", and 192/512 icons plus a maskable 512. `app/apple-icon.png` (180×180, opaque) is the iPhone Home Screen icon. `appleWebApp` metadata makes the app open full screen, and the top bar pads itself below the status bar.
+- **Service worker.** `public/sw.js` is registered on page load by `components/pwa/register-sw.tsx`. It handles `push` (always shows a notification, as iOS requires), `notificationclick` (focuses an open Aidict window or opens the page; same-origin only) and `pushsubscriptionchange`. It has no fetch handler, so nothing is cached. It is served with `Cache-Control: no-cache` and is skipped by the proxy, as are the manifest and icons.
+- **Permission.** `components/pwa/push-settings.tsx` appears in Settings and on the Notifications page. `Notification.requestPermission()` is called only as the first statement of the button's tap handler, never on load. On iPhone outside the Home Screen app, it shows Share → Add to Home Screen steps instead. It also has blocked, unsupported, on and off states, a test button, and turn off.
+- **Subscriptions.** Saved by `lib/push-actions.ts` in `push_subscriptions`. Each browser endpoint appears once and moves to whoever signs in on that phone. A member keeps at most 10 devices. Endpoints must belong to a real push service (Apple, Google, Mozilla, Microsoft), so the server never posts to other hosts.
+- **Sending.** Every new notification row starts with `push_status = 'pending'`. `lib/push.ts` (`web-push` with VAPID) claims batches through `claim_push_batch()` (service role only, `for update skip locked`, so nothing is sent twice) and respects the per-category settings. Subscriptions that return 404/410 are deleted, and notifications older than a day are never pushed late. Dispatch runs straight after the server creates a notification (admin actions, sign-up alert, access reminder). For notifications created by the Python pipeline (e.g. settled picks), the pipeline's last step calls `POST /api/push/dispatch` with a bearer secret.
+- **Verified.** The VAPID pair matches. Apple's push service accepts our signed requests with an https subject and rejects `https://localhost` (`BadJwtToken`), so `VAPID_SUBJECT` must be set in production.
+
+Environment variables:
+
+| Name | Where | Value |
+|---|---|---|
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Vercel (+ `.env.local`) | VAPID public key (already in `.env.local`) |
+| `VAPID_PRIVATE_KEY` | Vercel (+ `.env.local`) | VAPID private key (already in `.env.local`); server only |
+| `VAPID_SUBJECT` | Vercel | `mailto:you@yourdomain` or `https://your-app-domain` (not localhost). If missing on Vercel, the production URL is used |
+| `PUSH_DISPATCH_SECRET` | Vercel **and** GitHub repository secrets | Long random string, the same value in both |
+| `APP_URL` | GitHub repository secret | Your live app URL, e.g. `https://your-app.vercel.app` |

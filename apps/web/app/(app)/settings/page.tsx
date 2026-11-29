@@ -10,6 +10,7 @@ import { getUser, isAdmin } from '@/lib/supabase/server'
 import { Badge, Button, Card, CardHeader, PageHeader } from '@/components/ui/primitives'
 import { ThemePicker } from '@/components/layout/theme-toggle'
 import { NotificationSettings, TimeZoneSetting } from '@/components/settings-form'
+import { PushSettings } from '@/components/pwa/push-settings'
 
 export const metadata: Metadata = { title: 'Settings' }
 export const dynamic = 'force-dynamic'
@@ -34,8 +35,9 @@ export default async function SettingsPage() {
           </div>
         </Card>
         <Card className="xl:col-span-2">
-          <CardHeader title="Notifications" eyebrow="Per category" />
-          <div className="p-5">
+          <CardHeader title="Notifications" eyebrow="This device and per category" />
+          <div className="space-y-5 p-5">
+            <PushSettings />
             <NotificationSettings initial={(prefs?.notification_prefs as Record<string, boolean>) ?? {}} />
           </div>
         </Card>

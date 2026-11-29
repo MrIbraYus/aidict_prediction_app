@@ -1,5 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
+import { dispatchPendingPush } from './push'
 import { z } from 'zod'
 import { displayName } from './identity'
 import { createServiceClient, getUser, isAdmin } from './supabase/server'
@@ -99,6 +101,7 @@ export async function setUserAccess(targetId: string, command: AccessCommand): P
     user_id: a.target.id, category: 'system', title: 'Your access was updated',
     body: row.plan === 'unlimited' ? 'You now have unlimited access to AIDICT.' : c.type === 'end' ? 'Your access has ended. Contact the AIDICT owner to continue.' : `Your access now runs until ${until}.`,
   })
+  after(() => dispatchPendingPush(1))
   await audit(a.db, a.me.id, `access_${c.type}`, a.target.id)
   revalidatePath('/admin/users')
   return { ok: true }
@@ -113,6 +116,7 @@ export async function setTemporaryPassword(targetId: string, password: string): 
   const { error } = await a.db.auth.admin.updateUserById(a.target.id, { password: pw.data, email_confirm: true })
   if (error) return { ok: false, error: error.message }
   await a.db.from('notifications').insert({ user_id: a.target.id, category: 'system', title: 'Your password was reset', body: 'The AIDICT owner set a temporary password for you. Choose your own in Settings → Change password.' })
+  after(() => dispatchPendingPush(1))
   await audit(a.db, a.me.id, 'set_temporary_password', a.target.id)
   return { ok: true }
 }
